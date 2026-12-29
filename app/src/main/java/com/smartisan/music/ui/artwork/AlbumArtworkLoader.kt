@@ -91,23 +91,19 @@ internal class AlbumArtworkLoader(context: Context) {
 
     private fun loadBitmap(request: AlbumArtworkRequest): Bitmap? {
         val size = Size(request.sizePx, request.sizePx)
-        return request.artworkData?.let { artworkData ->
-            runCatching {
-                decodeByteArraySampled(artworkData, size)
-            }
-                .getOrNull()
+        // 在线曲目的 mediaUri 是 https 音频流：不能当图片解码，也不能给 MediaMetadataRetriever 用
+        val remoteMediaUri =
+            request.mediaUri?.scheme == "http" || request.mediaUri?.scheme == "https"
+        request.artworkData?.let { artworkData ->
+            runCatching { decodeByteArraySampled(artworkData, size) }.getOrNull()
+        }?.let { return it }
+        request.artworkUri?.let { loadBitmapFromUri(it, size) }?.let { return it }
+        request.trackArtworkUri?.let { loadBitmapFromUri(it, size) }?.let { return it }
+        if (!remoteMediaUri) {
+            request.mediaUri?.let { loadBitmapFromUri(it, size) }?.let { return it }
+            loadEmbeddedPicture(request.mediaItem, size)?.let { return it }
         }
-            ?: request.artworkUri?.let { artworkUri ->
-                loadBitmapFromUri(artworkUri, size)
-            }
-            ?: request.trackArtworkUri?.let { trackArtworkUri ->
-                loadBitmapFromUri(trackArtworkUri, size)
-            }
-            ?: request.mediaUri?.let { mediaUri ->
-                loadBitmapFromUri(mediaUri, size)
-            }
-            ?: loadEmbeddedPicture(request.mediaItem, size)
-            ?: loadResolvedMediaItemBitmap(request, size)
+        return loadResolvedMediaItemBitmap(request, size)
     }
 
     private fun loadBitmapFromUri(uri: Uri, size: Size): Bitmap? {

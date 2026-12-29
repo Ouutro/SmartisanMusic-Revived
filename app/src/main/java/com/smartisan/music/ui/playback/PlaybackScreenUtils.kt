@@ -57,12 +57,17 @@ internal fun MediaItem.resolveDeleteTarget(): PlaybackDeleteTargetResult {
 }
 
 internal fun MediaItem.canShareAudio(): Boolean {
-    return localConfiguration?.uri?.scheme == ContentResolver.SCHEME_CONTENT
+    val scheme = localConfiguration?.uri?.scheme ?: return false
+    return scheme == ContentResolver.SCHEME_CONTENT || scheme == "http" || scheme == "https"
 }
 
 internal fun Context.tryShareAudio(mediaItem: MediaItem): Boolean {
+    val uri = mediaItem.localConfiguration?.uri
+    if (uri != null && (uri.scheme == "http" || uri.scheme == "https")) {
+        return tryShareOnlineAudio(mediaItem, uri)
+    }
     val shareUri =
-        mediaItem.localConfiguration?.uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
+        uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
             ?: return false
     val title =
         mediaItem.mediaMetadata.title?.toString()?.takeIf(String::isNotBlank)
@@ -92,6 +97,27 @@ internal fun Context.tryShareAudio(mediaItem: MediaItem): Boolean {
         startActivity(chooserIntent)
     }
         .isSuccess
+}
+
+// 在线曲目没有本地音频文件，改为分享「歌名 - 歌手 + 在线播放链接」文本
+private fun Context.tryShareOnlineAudio(mediaItem: MediaItem, uri: Uri): Boolean {
+    val title =
+        mediaItem.mediaMetadata.title?.toString()?.takeIf(String::isNotBlank)
+            ?: getString(R.string.unknown_song_title)
+    val artist = mediaItem.mediaMetadata.artist?.toString().orEmpty()
+    val text = buildString {
+        append("《").append(title).append("》")
+        if (artist.isNotBlank()) append(" - ").append(artist)
+        append("\n").append(uri)
+    }
+    val sendIntent =
+        Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+            putExtra(Intent.EXTRA_SUBJECT, title)
+        }
+    val chooserIntent = Intent.createChooser(sendIntent, getString(R.string.share))
+    return runCatching { startActivity(chooserIntent) }.isSuccess
 }
 
 private fun Uri.isMediaStoreUri(): Boolean {

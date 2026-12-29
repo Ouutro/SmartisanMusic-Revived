@@ -5,16 +5,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.media3.common.MediaItem
 import com.smartisan.music.data.favorite.FavoriteSongRecord
+import com.smartisan.music.lizhi.LizhiStore
+import com.smartisan.music.lizhi.onlineMediaItemsFor
 import com.smartisan.music.data.settings.ArtistSettings
 import com.smartisan.music.data.settings.AudioFxPreset
 import com.smartisan.music.data.settings.NavigationSettings
@@ -95,6 +99,15 @@ internal fun MusicTabContent(
     }
     val activePageModifier =
         Modifier.fillMaxSize().padding(bottom = playbackBarOverlayHeight).pageLayer(active = true)
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { LizhiStore.prefetch(context) }
+    val lizhiLibrary by LizhiStore.library.collectAsState()
+    val onlineLovedItems: List<MediaItem> =
+        remember(lizhiLibrary, favoriteRecords) {
+            val library = lizhiLibrary
+            if (library == null) emptyList()
+            else onlineMediaItemsFor(library, favoriteRecords.map { it.mediaId })
+        }
 
     Box(modifier = modifier) {
         if (songsPageMounted) {
@@ -201,7 +214,7 @@ internal fun MusicTabContent(
             MusicDestination.LovedSongs ->
                 LovedSongsPage(
                     active = true,
-                    mediaItems = mediaItems,
+                    mediaItems = mediaItems + onlineLovedItems,
                     favoriteRecords = favoriteRecords,
                     hiddenMediaIds = hiddenMediaIds,
                     libraryLoaded = libraryLoaded,

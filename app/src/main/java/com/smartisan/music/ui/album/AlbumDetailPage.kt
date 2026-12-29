@@ -110,7 +110,7 @@ internal fun AlbumDetailPage(
 }
 
 @Composable
-private fun AlbumDetailHeader(
+internal fun AlbumDetailHeader(
     album: AlbumSummary,
     coverVisible: Boolean,
     onCoverClick: (Rect) -> Unit,
@@ -118,6 +118,7 @@ private fun AlbumDetailHeader(
     onShuffle: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onAddToQueue: () -> Unit,
+    showActions: Boolean = true,
 ) {
     val loader = rememberAlbumArtworkLoader()
     val coverSize = dimensionResource(R.dimen.gridview_item_ccontainer_height)
@@ -182,28 +183,30 @@ private fun AlbumDetailHeader(
                     ),
                 )
             }
-            Row(
-                Modifier.align(Alignment.BottomStart)
-                    .padding(
-                        start = left + coverSize,
-                        end = dimensionResource(R.dimen.album_opration_zone_padding_right),
-                        bottom = dimensionResource(R.dimen.album_opration_zone_padding_bottom),
-                    ),
-                horizontalArrangement =
-                    Arrangement.spacedBy(dimensionResource(R.dimen.btn_margin_right)),
-            ) {
-                LibraryIconButton(
-                    R.drawable.album_btn_add_to_playlist_selector,
-                    stringResource(R.string.add_to_playlist),
-                    onAddToPlaylist,
-                    enabled = enabled,
-                )
-                LibraryIconButton(
-                    R.drawable.album_btn_add_to_queue_selector,
-                    stringResource(R.string.add_to_queue),
-                    onAddToQueue,
-                    enabled = enabled,
-                )
+            if (showActions) {
+                Row(
+                    Modifier.align(Alignment.BottomStart)
+                        .padding(
+                            start = left + coverSize,
+                            end = dimensionResource(R.dimen.album_opration_zone_padding_right),
+                            bottom = dimensionResource(R.dimen.album_opration_zone_padding_bottom),
+                        ),
+                    horizontalArrangement =
+                        Arrangement.spacedBy(dimensionResource(R.dimen.btn_margin_right)),
+                ) {
+                    LibraryIconButton(
+                        R.drawable.album_btn_add_to_playlist_selector,
+                        stringResource(R.string.add_to_playlist),
+                        onAddToPlaylist,
+                        enabled = enabled,
+                    )
+                    LibraryIconButton(
+                        R.drawable.album_btn_add_to_queue_selector,
+                        stringResource(R.string.add_to_queue),
+                        onAddToQueue,
+                        enabled = enabled,
+                    )
+                }
             }
         }
         LibraryDivider()

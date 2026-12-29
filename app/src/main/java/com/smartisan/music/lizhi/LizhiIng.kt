@@ -34,6 +34,7 @@ data class LizhiTrack(
     val albumId: String,
     val durationMs: Long,
     val objectKey: String,
+    val no: String = "",
 )
 
 data class LizhiLibrary(
@@ -46,8 +47,12 @@ data class LizhiLibrary(
 object LizhiIngClient {
     private const val BASE = "https://lizhi.ing"
 
-    fun fetchLibrary(): LizhiLibrary {
-        val root = JSONObject(get("/api/library"))
+    fun fetchLibrary(): LizhiLibrary = parseLibrary(get("/api/library"))
+
+    fun fetchLibraryJson(): String = get("/api/library")
+
+    fun parseLibrary(json: String): LizhiLibrary {
+        val root = JSONObject(json)
         val mediaBase = root.getString("mediaBase")
         val albumsArr = root.getJSONArray("albums")
         val albums = (0 until albumsArr.length()).map { i ->
@@ -72,6 +77,7 @@ object LizhiIngClient {
                 albumId = t.getString("albumId"),
                 durationMs = t.optLong("durationMs", 0L),
                 objectKey = objKey,
+                no = t.optString("no", ""),
             )
         }
         return LizhiLibrary(mediaBase, albums, tracks)
@@ -86,7 +92,10 @@ object LizhiIngClient {
             .apply {
                 if (album != null) {
                     setArtworkUri(Uri.parse(mediaUrl(mediaBase, album.cover)))
+                    album.year.takeIf { it > 0 }?.let { setReleaseYear(it) }
                 }
+                track.no.toIntOrNull()?.let { setTrackNumber(it) }
+                if (track.durationMs > 0L) setDurationMs(track.durationMs)
             }
             .build()
         return MediaItem.Builder()

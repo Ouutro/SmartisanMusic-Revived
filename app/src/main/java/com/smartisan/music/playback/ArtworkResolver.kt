@@ -98,7 +98,7 @@ internal fun loadArtworkUriBitmap(
 ): Bitmap? {
     uri ?: return null
     if (uri.scheme == "http" || uri.scheme == "https") {
-        return null
+        return loadRemoteArtworkBitmap(uri, size)
     }
     return context.contentResolver.loadMediaThumbnailCompat(uri, size)?.scaledToFit(size)
         ?: runCatching {
