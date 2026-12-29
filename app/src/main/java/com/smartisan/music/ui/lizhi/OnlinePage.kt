@@ -1,5 +1,8 @@
 package com.smartisan.music.ui.lizhi
 
+import android.content.Context
+import android.os.Environment
+import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,11 +18,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,8 +36,21 @@ import com.smartisan.music.lizhi.LizhiLibrary
 import com.smartisan.music.lizhi.LizhiTrack
 import com.smartisan.music.playback.LocalPlaybackBrowser
 import com.smartisan.music.playback.replaceQueueAndPlay
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private sealed class DownloadState {
+    object Idle : DownloadState()
+
+    data class Downloading(val progress: Int) : DownloadState()
+
+    object Done : DownloadState()
+
+    object Failed : DownloadState()
+}
 
 @Composable
 internal fun OnlinePage(
@@ -39,9 +59,12 @@ internal fun OnlinePage(
 ) {
     if (!active) return
     val browser = LocalPlaybackBrowser.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var library by remember { mutableStateOf<LizhiLibrary?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var expandedAlbumId by remember { mutableStateOf<String?>(null) }
+    val downloadStates = remember { mutableStateMapOf<String, DownloadState>() }
 
     LaunchedEffect(Unit) {
         if (library == null && error == null) {
@@ -68,8 +91,8 @@ internal fun OnlinePage(
                         AlbumSection(
                             album = album,
                             tracks = albumTracks,
-                            mediaBase = lib.mediaBase,
                             expanded = album.id == expandedAlbumId,
+                            downloadStates = downloadStates,
                             onToggle = {
                                 expandedAlbumId =
                                     if (expandedAlbumId == album.id) null else album.id
@@ -80,6 +103,15 @@ internal fun OnlinePage(
                                         LizhiIngClient.toMediaItem(it, album, lib.mediaBase)
                                     }
                                 browser.replaceQueueAndPlay(items, trackIndex)
+                            },
+                            onDownload = { track ->
+                                startDownload(
+                                    context = context,
+                                    scope = scope,
+                                    states = downloadStates,
+                                    track = track,
+                                    mediaBase = lib.mediaBase,
+                                )
                             },
                         )
                     }
@@ -93,10 +125,11 @@ internal fun OnlinePage(
 private fun AlbumSection(
     album: LizhiAlbum,
     tracks: List<LizhiTrack>,
-    mediaBase: String,
     expanded: Boolean,
+    downloadStates: Map<String, DownloadState>,
     onToggle: () -> Unit,
     onPlay: (Int) -> Unit,
+    onDownload: (LizhiTrack) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -121,7 +154,9 @@ private fun AlbumSection(
                 TrackRow(
                     index = index,
                     track = track,
+                    downloadState = downloadStates[track.id] ?: DownloadState.Idle,
                     onClick = { onPlay(index) },
+                    onDownload = { onDownload(track) },
                 )
             }
         }
@@ -133,13 +168,16 @@ private fun AlbumSection(
 private fun TrackRow(
     index: Int,
     track: LizhiTrack,
+    downloadState: DownloadState,
     onClick: () -> Unit,
+    onDownload: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(start = 32.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = 32.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = "${index + 1}",
@@ -150,5 +188,61 @@ private fun TrackRow(
             Text(text = track.title, fontSize = 15.sp)
             Text(text = track.artist, fontSize = 12.sp)
         }
+        val label = when (downloadState) {
+            is DownloadState.Downloading -> "${downloadState.progress}%"
+            DownloadState.Done -> "已下载"
+            DownloadState.Failed -> "重试"
+            DownloadState.Idle -> "下载"
+        }
+        val enabled =
+            downloadState !is DownloadState.Downloading && downloadState != DownloadState.Done
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clickable(enabled = enabled, onClick = onDownload)
+                .padding(start = 12.dp, top = 6.dp, bottom = 6.dp),
+        )
     }
 }
+
+private fun startDownload(
+    context: Context,
+    scope: CoroutineScope,
+    states: SnapshotStateMap<String, DownloadState>,
+    track: LizhiTrack,
+    mediaBase: String,
+) {
+    val current = states[track.id]
+    if (current is DownloadState.Downloading || current == DownloadState.Done) return
+    val baseDir = context.getExternalFilesDir(Environment.DIRECTORY_MUSIC) ?: context.filesDir
+    val outFile = File(
+        File(baseDir, "lizhi"),
+        sanitizeFileName("${track.artist} - ${track.title}") + ".m4a",
+    )
+    if (outFile.exists() && outFile.length() > 0L) {
+        states[track.id] = DownloadState.Done
+        Toast.makeText(context, "已存在：${outFile.absolutePath}", Toast.LENGTH_LONG).show()
+        return
+    }
+    states[track.id] = DownloadState.Downloading(0)
+    scope.launch {
+        val result = runCatching {
+            withContext(Dispatchers.IO) {
+                LizhiIngClient.downloadTrack(track, mediaBase, outFile) { pct ->
+                    states[track.id] = DownloadState.Downloading(pct)
+                }
+            }
+        }
+        result.onSuccess {
+            states[track.id] = DownloadState.Done
+            Toast.makeText(context, "已下载：${outFile.absolutePath}", Toast.LENGTH_LONG).show()
+        }.onFailure { e ->
+            states[track.id] = DownloadState.Failed
+            Toast.makeText(context, "下载失败：${e.message ?: "网络错误"}", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+private fun sanitizeFileName(name: String): String =
+    name.replace(Regex("[/\\\\:*?\"<>|]"), "_").trim().ifEmpty { "track" }

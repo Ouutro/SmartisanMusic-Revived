@@ -55,7 +55,9 @@ internal suspend fun loadEmbeddedLyrics(
     context: Context,
     mediaItem: MediaItem,
 ): EmbeddedLyrics? {
-    mediaItem.localConfiguration?.uri ?: return null
+    val uri = mediaItem.localConfiguration?.uri ?: return null
+    // 网络流不做内嵌歌词探测：MetadataRetriever 会拉取远端数据，拖慢播放
+    if (uri.scheme == "http" || uri.scheme == "https") return null
 
     return try {
         MetadataRetriever.Builder(context, mediaItem).build().use { retriever ->

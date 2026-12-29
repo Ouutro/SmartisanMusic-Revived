@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -92,6 +94,56 @@ object LizhiIngClient {
             .setUri(mediaUrl(mediaBase, track.objectKey))
             .setMediaMetadata(metadata)
             .build()
+    }
+
+    // 下载音频到本地文件（先写 .part 临时文件，完成后重命名）
+    fun downloadTrack(
+        track: LizhiTrack,
+        mediaBase: String,
+        outFile: File,
+        onProgress: (Int) -> Unit = {},
+    ) {
+        val conn = URL(mediaUrl(mediaBase, track.objectKey)).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        try {
+            conn.connect()
+            val code = conn.responseCode
+            if (code !in 200..299) throw RuntimeException("HTTP $code")
+            val total = conn.contentLengthLong
+            outFile.parentFile?.mkdirs()
+            val tmp = File(outFile.parentFile, outFile.name + ".part")
+            conn.inputStream.use { input ->
+                FileOutputStream(tmp).use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    var done = 0L
+                    var lastPct = -1
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read < 0) break
+                        out.write(buf, 0, read)
+                        done += read
+                        if (total > 0L) {
+                            val pct = ((done * 100L) / total).toInt().coerceIn(0, 100)
+                            if (pct != lastPct) {
+                                lastPct = pct
+                                onProgress(pct)
+                            }
+                        }
+                    }
+                    out.flush()
+                }
+            }
+            outFile.delete()
+            if (!tmp.renameTo(outFile)) {
+                tmp.copyTo(outFile, overwrite = true)
+                tmp.delete()
+            }
+            onProgress(100)
+        } finally {
+            conn.disconnect()
+        }
     }
 
     // objectKey / track.id 含中文、空格、方括号，逐段编码保留斜杠

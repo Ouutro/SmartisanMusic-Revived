@@ -60,13 +60,35 @@ internal fun loadArtworkBitmapSync(
     size: Size,
 ): Bitmap? {
     val metadata = mediaItem.mediaMetadata
+    val artworkUri = metadata.artworkUri
+    if (artworkUri != null && (artworkUri.scheme == "http" || artworkUri.scheme == "https")) {
+        // 在线曲目：封面是网络图，直接下载解码，不再走本地库/MediaStore 各种回查
+        return decodeArtworkData(metadata.artworkData, size)
+            ?: loadRemoteArtworkBitmap(artworkUri, size)
+    }
     return decodeArtworkData(metadata.artworkData, size)
-        ?: loadArtworkUriBitmap(context, metadata.artworkUri, size)
+        ?: loadArtworkUriBitmap(context, artworkUri, size)
         ?: loadTrackArtworkBitmap(context, mediaItem.mediaId, size)
         ?: loadAlbumArtworkBitmap(context, metadata.extras, size)
         ?: loadMediaStoreAudioArtworkBitmap(context, mediaItem.mediaId, size)
         ?: loadMediaThumbnail(context, mediaItem.localConfiguration?.uri, size)
         ?: loadEmbeddedArtworkBitmap(context, mediaItem.localConfiguration?.uri, size)
+}
+
+internal fun loadRemoteArtworkBitmap(uri: Uri, size: Size): Bitmap? {
+    return runCatching {
+        val conn = java.net.URL(uri.toString()).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 10_000
+        conn.readTimeout = 15_000
+        try {
+            conn.connect()
+            if (conn.responseCode !in 200..299) return@runCatching null
+            val bytes = conn.inputStream.use { it.readBytes() }
+            decodeByteArraySampled(bytes, size)?.scaledToFit(size)
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 }
 
 internal fun loadArtworkUriBitmap(
@@ -133,6 +155,7 @@ private fun loadMediaThumbnail(
     size: Size,
 ): Bitmap? {
     mediaUri ?: return null
+    if (mediaUri.scheme == "http" || mediaUri.scheme == "https") return null
     return context.contentResolver.loadMediaThumbnailCompat(mediaUri, size)?.scaledToFit(size)
 }
 
@@ -142,6 +165,7 @@ internal fun loadEmbeddedArtworkBitmap(
     size: Size,
 ): Bitmap? {
     mediaUri ?: return null
+    if (mediaUri.scheme == "http" || mediaUri.scheme == "https") return null
     return runCatching {
         val retriever = MediaMetadataRetriever()
         try {
