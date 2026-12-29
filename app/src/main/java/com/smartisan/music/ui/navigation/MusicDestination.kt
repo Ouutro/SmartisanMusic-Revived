@@ -53,6 +53,12 @@ enum class MusicDestination(
         bottomIconRes = R.drawable.tabbar_folder_selector,
         overflowIconRes = R.drawable.morepage_folder_selector,
     ),
+    Online(
+        route = "online",
+        labelRes = R.string.tab_online,
+        bottomIconRes = R.drawable.tabbar_album_selector,
+        overflowIconRes = R.drawable.morepage_album_selector,
+    ),
     More(
         route = "more",
         labelRes = R.string.tab_more,

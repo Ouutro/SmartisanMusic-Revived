@@ -26,6 +26,7 @@ import com.smartisan.music.ui.artist.ArtistPage
 import com.smartisan.music.ui.artist.ArtistTarget
 import com.smartisan.music.ui.folder.FolderPage
 import com.smartisan.music.ui.genre.GenrePage
+import com.smartisan.music.ui.lizhi.OnlinePage
 import com.smartisan.music.ui.loved.LovedSongsPage
 import com.smartisan.music.ui.more.MorePage
 import com.smartisan.music.ui.navigation.MusicDestination
@@ -219,6 +220,11 @@ internal fun MusicTabContent(
                     onMediaIdsHidden = onMediaIdsHidden,
                     onRequestDeleteMediaIds = onRequestDeleteMediaIds,
                     onTrackMoreClick = onLibraryTrackMoreClick,
+                    modifier = activePageModifier,
+                )
+            MusicDestination.Online ->
+                OnlinePage(
+                    active = true,
                     modifier = activePageModifier,
                 )
         }
