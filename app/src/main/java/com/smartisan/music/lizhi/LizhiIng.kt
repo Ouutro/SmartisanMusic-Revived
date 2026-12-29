@@ -8,6 +8,12 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+// 在线曲目的 mediaId 前缀：PlaybackService 靠它识别“不回查本地库”的项
+internal const val LizhiMediaIdPrefix = "lizhi:"
+
+internal fun MediaItem.isLizhiOnlineItem(): Boolean =
+    mediaId.startsWith(LizhiMediaIdPrefix)
+
 // lizhi.ing 数据模型（对应 GET /api/library 响应）
 
 data class LizhiAlbum(
@@ -82,7 +88,7 @@ object LizhiIngClient {
             }
             .build()
         return MediaItem.Builder()
-            .setMediaId(track.id)
+            .setMediaId(LizhiMediaIdPrefix + track.id)
             .setUri(mediaUrl(mediaBase, track.objectKey))
             .setMediaMetadata(metadata)
             .build()

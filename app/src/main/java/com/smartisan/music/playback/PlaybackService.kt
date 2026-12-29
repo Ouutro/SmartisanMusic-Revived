@@ -33,6 +33,7 @@ import com.smartisan.music.data.library.LibraryExclusions
 import com.smartisan.music.data.library.LibraryExclusionsStore
 import com.smartisan.music.data.playback.PlaybackStatsRepository
 import com.smartisan.music.data.settings.PlaybackSettingsStore
+import com.smartisan.music.lizhi.isLizhiOnlineItem
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -289,10 +290,13 @@ class PlaybackService : MediaLibraryService() {
         val localItemsById = getAudioItemsByIds(
             mediaItems
                 .filterNot(MediaItem::canResolveDirectSessionPlaybackItem)
+                .filterNot { it.isLizhiOnlineItem() }
                 .map(MediaItem::mediaId),
         ).associateBy(MediaItem::mediaId)
         return mediaItems.mapNotNullTo(mutableListOf()) { item ->
-            item.toDirectSessionPlaybackItemOrNull() ?: localItemsById[item.mediaId]
+            item.toDirectSessionPlaybackItemOrNull()
+                ?: localItemsById[item.mediaId]
+                ?: item.takeIf { it.isLizhiOnlineItem() }
         }
     }
 
