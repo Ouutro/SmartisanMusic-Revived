@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,7 +24,6 @@ jobs:
       # 只需接受全部 license（含 preview，因为 compileSdk 37 是 preview）。
       - name: Accept Android SDK licenses
         run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
 
       - name: Grant gradlew execute
@@ -31,12 +32,37 @@ jobs:
       # AGP 9 会自动下载缺失的 platform/build-tools（需先接受 license）
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
-        env:
-          ANDROID_HOME: /usr/local/lib/android/sdk
 
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: SmartisanMusic-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      # release：开启 R8 混淆 + 资源压缩（app/build.gradle.kts 已配置），体积约小 3-4 倍
+      - name: Build release APK
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Sign release APK
+        run: |
+          set -e
+          BT=$(ls -d "$ANDROID_HOME/build-tools/"* | tail -1)
+          mkdir -p release_sign
+          keytool -genkeypair -keystore release_sign/release.keystore -alias release \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -storepass android -keypass android -dname "CN=LizhiMusic,O=Personal,C=CN"
+          UNSIGNED=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          echo "unsigned apk: $UNSIGNED"
+          "$BT/zipalign" -f -p 4 "$UNSIGNED" release_sign/aligned.apk
+          "$BT/apksigner" sign --ks release_sign/release.keystore \
+            --ks-pass pass:android --key-pass pass:android \
+            --out release_sign/LizhiMusic-release.apk release_sign/aligned.apk
+          ls -la release_sign/
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LizhiMusic-release
+          path: release_sign/LizhiMusic-release.apk
           if-no-files-found: error
